@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Citavex — Reference Manager &amp; Literature Review Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">C</div>
+      <span>Citavex</span>
+    </div>
+    <nav class="top-nav">
+      <button class="nav-tab active" data-view="library">Library</button>
+      <button class="nav-tab" data-view="matrix">Matrix</button>
+      <button class="nav-tab" data-view="copilot">AI Copilot</button>
+      <button class="nav-tab" data-view="alerts">Alerts <span class="badge nav-badge" id="alertNavBadge" style="display:none;">0</span></button>
+      <button class="nav-tab" data-view="reviews">Reviews &amp; Skills</button>
+      <button class="nav-tab" data-view="settings">Settings</button>
+    </nav>
+    <div class="top-spacer"></div>
+    <button class="offline-pill" id="btnToggleOffline" title="Click to toggle Offline Mode (zero outbound internet)">
+      <span class="dot" id="offlineDot"></span>
+      <span id="offlineLabel">Offline</span>
+    </button>
+    <button class="btn" id="btnScanInbox" title="Scan watched inbox folder for new PDFs">Sync Inbox <span class="badge" id="inboxBadgeTop">0</span></button>
+    <button class="btn btn-primary" id="btnAddMenu">+ Add Paper</button>
+  </header>
+
+  <!-- VIEW 1: 3-Pane Mendeley-Style Library -->
+  <section class="view active" id="view-library">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-header"><span>Library</span></div>
+        <button class="side-item active" data-filter="all">
+          <span class="side-label">All References</span><span class="badge" id="cnt-all">0</span>
+        </button>
+        <button class="side-item" data-filter="unread">
+          <span class="side-label">Unread</span><span class="badge" id="cnt-unread">0</span>
+        </button>
+        <button class="side-item" data-filter="reading">
+          <span class="side-label">Reading</span><span class="badge" id="cnt-reading">0</span>
+        </button>
+        <button class="side-item" data-filter="read">
+          <span class="side-label">Read</span><span class="badge" id="cnt-read">0</span>
+        </button>
+        <button class="side-item" data-filter="starred">
+          <span class="side-label">Favorites</span><span class="badge" id="cnt-starred">0</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-header">
+          <span>Collections</span>
+          <button class="btn btn-ghost btn-sm" id="btnNewCollection" title="Create collection">+</button>
+        </div>
+        <div id="collectionsList"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-header"><span>Tags</span></div>
+        <div class="tag-cloud" id="tagCloud">
+          <span class="muted">No tags yet</span>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-header"><span>Export Filtered</span></div>
+        <div style="display:flex; flex-direction:column; gap:4px; padding:0 4px;">
+          <button class="btn btn-sm" onclick="exportFiltered('bibtex')">BibTeX (.bib)</button>
+          <button class="btn btn-sm" onclick="exportFiltered('ris')">RIS (.ris)</button>
+          <button class="btn btn-sm" onclick="exportFiltered('csv')">Data Matrix (.csv)</button>
+          <button class="btn btn-sm" onclick="exportFiltered('markdown-matrix')">Matrix Table (.md)</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Reference Table -->
+    <main class="center-pane" id="dropZone">
+      <div class="drop-overlay" id="dropOverlay">
+        <div>Drop PDF papers here to import into your library</div>
+        <div class="muted" style="margin-top:6px;">Metadata, DOI &amp; abstract will be extracted automatically</div>
+      </div>
+
+      <div class="toolbar">
+        <input class="search-input" id="searchInput" type="search" placeholder="Search title, authors, venue, DOI, tags, notes, findings..." />
+        <select id="sortSelect" class="btn btn-sm" title="Sort papers">
+          <option value="date_added:desc">Recently Added</option>
+          <option value="year:desc">Year (Newest)</option>
+          <option value="year:asc">Year (Oldest)</option>
+          <option value="title:asc">Title (A–Z)</option>
+          <option value="rating:desc">Rating (High–Low)</option>
+        </select>
+        <input type="file" id="pdfFileInput" accept=".pdf,application/pdf" multiple hidden />
+        <button class="btn btn-sm" id="btnUploadPdf">Upload PDF</button>
+        <button class="btn btn-sm" id="btnImportBib">Import .bib/.ris</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="ref-table">
+          <thead>
+            <tr>
+              <th style="width:32px;"></th>
+              <th style="width:44%;">Title &amp; Authors</th>
+              <th style="width:66px;">Year</th>
+              <th style="width:20%;">Venue</th>
+              <th style="width:82px;">Status</th>
+              <th style="width:62px;">Notes</th>
+            </tr>
+          </thead>
+          <tbody id="papersBody"></tbody>
+        </table>
+        <div class="empty-state" id="emptyState" style="display:none;">
+          <h3>No references here yet</h3>
+          <p>Drag and drop PDF files directly onto this window, click <strong>Upload PDF</strong>, drop PDFs into <code>D:\Antigravity\library\inbox</code>, or add a paper by DOI / BibTeX.</p>
+          <button class="btn btn-primary" onclick="document.getElementById('pdfFileInput').click()">Upload PDFs</button>
+          <button class="btn" onclick="openAddModal()">Add by DOI / Manual</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="empty-state" id="inspEmpty" style="margin:auto;">
+        <h3>Select a paper</h3>
+        <p>View and edit bibliographic details, generate APA/IEEE/MLA/BibTeX citations, read the PDF, take page-linked highlights, and record structured literature-review extraction data.</p>
+      </div>
+
+      <div id="inspContent" style="display:none; flex-direction:column; height:100%;">
+        <div class="insp-header">
+          <h3 class="insp-title" id="inspTitle"></h3>
+          <div class="insp-actions">
+            <button class="btn btn-primary btn-sm" id="btnOpenPdf" style="display:none;">Read PDF</button>
+            <button class="btn btn-sm" id="btnFetchMeta">Fetch DOI/Meta</button>
+            <button class="btn btn-sm" id="btnCopyCite">Copy APA</button>
+            <button class="btn btn-danger btn-sm" id="btnDeletePaper">Delete</button>
+          </div>
+        </div>
+        <div class="insp-tabs">
+          <button class="insp-tab active" data-tab="details">Details</button>
+          <button class="insp-tab" data-tab="citations">Cite</button>
+          <button class="insp-tab" data-tab="notes">Notes</button>
+          <button class="insp-tab" data-tab="extract">Extract</button>
+        </div>
+        <div class="insp-body" id="inspBody"></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- VIEW 2: Literature Review Matrix -->
+  <section class="view" id="view-matrix">
+    <div class="full-pane">
+      <div class="pane-header">
+        <div>
+          <h2>Literature Review Data Matrix</h2>
+          <span class="muted">Inline-editable extraction grid across your library — exports directly to Excel CSV or Markdown tables.</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="matrixCollection" class="btn btn-sm"><option value="">All Collections</option></select>
+          <button class="btn btn-sm" onclick="exportMatrix('csv')">Export CSV (Excel)</button>
+          <button class="btn btn-primary btn-sm" onclick="exportMatrix('markdown-matrix')">Export Markdown Table</button>
+        </div>
+      </div>
+      <div class="matrix-card">
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th style="width:200px;">Paper / Cite Key</th>
+              <th style="width:160px;">Research Question</th>
+              <th style="width:160px;">Methodology</th>
+              <th style="width:140px;">Dataset / Sample</th>
+              <th style="width:190px;">Key Findings</th>
+              <th style="width:140px;">Metrics / Results</th>
+              <th style="width:150px;">Limitations / Gaps</th>
+              <th style="width:130px;">Relevance</th>
+            </tr>
+          </thead>
+          <tbody id="matrixBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2B: Local AI Copilot & Continuous Learning -->
+  <section class="view" id="view-copilot">
+    <div class="full-pane">
+      <div class="pane-header">
+        <div>
+          <h2>Local AI Copilot <span class="muted" id="agentEngineBadge" style="font-weight:500;"></span></h2>
+          <span class="muted">100% offline &amp; private. Runs commands, summarizes PDFs, fills your Matrix, drafts reviews, and improves from your feedback. Press <code>Ctrl+K</code> anywhere to command.</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="agentModelSelect" class="btn btn-sm" title="Select local model">
+            <option value="auto">Auto (Smoothest Local)</option>
+            <option value="citavex-offline-smart">Built-in Offline Smart Engine</option>
+          </select>
+          <button class="btn btn-sm" id="btnRefreshAgent">Refresh Models</button>
+          <button class="btn btn-sm" id="btnExportTraining">Export Training (.jsonl)</button>
+        </div>
+      </div>
+
+      <div class="copilot-grid">
+        <div class="card">
+          <div class="card-header">
+            <span>Command &amp; Research Assistant</span>
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+              <button class="btn btn-sm" onclick="runQuickCmd('status')">Status</button>
+              <button class="btn btn-sm" onclick="runQuickCmd('extract all unread')">Extract Unread</button>
+              <button class="btn btn-sm" onclick="runQuickCmd('draft literature review')">Draft Review</button>
+              <button class="btn btn-sm" onclick="runQuickCmd('help')">Help</button>
+            </div>
+          </div>
+          <div class="card-body chat-scroll" id="chatHistory"></div>
+          <div class="chat-composer">
+            <input id="agentInput" class="search-input" placeholder="Command or question… e.g. 'summarize transformer', 'extract all unread', 'tag doe2025 as core', 'draft literature review'" />
+            <button class="btn btn-primary" id="btnSendAgent">Run</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span>Adaptive Learning &amp; Memory</span></div>
+          <div class="card-body">
+            <div class="learn-stats" id="learnStats"></div>
+            <p class="muted" style="margin:8px 0;">Use 👍 / 👎 or <strong>Teach Correction</strong> on any reply. Citavex reinforces keyword weights, saves extraction preferences locally, and injects your rules into local Ollama prompts — zero cloud data sharing.</p>
+            <div style="display:flex; gap:6px; margin-bottom:10px;">
+              <input id="memKey" placeholder="Topic / Key" class="search-input" style="min-width:0;" />
+              <input id="memVal" placeholder="Preferred rule / fact" class="search-input" style="min-width:0;" />
+              <button class="btn btn-sm btn-primary" id="btnAddMemory">Teach</button>
+            </div>
+            <div id="memoryList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2C: On-Demand Domain Alerts & Journal Notifications -->
+  <section class="view" id="view-alerts">
+    <div class="full-pane">
+      <div class="pane-header">
+        <div>
+          <h2>Domain Alerts &amp; New Papers</h2>
+          <span class="muted">Offline by default — zero background internet polling. Click <strong>Check Now</strong> whenever you want updates for your domains.</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button class="btn btn-sm" id="btnDismissAllNotifs">Dismiss All</button>
+          <button class="btn btn-primary btn-sm" id="btnCheckAlertsNow">Check Now (Uses Internet)</button>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-header">
+            <span>Watched Domains &amp; Journals</span>
+            <button class="btn btn-sm btn-primary" id="btnOpenAlertModal">+ Add Domain</button>
+          </div>
+          <div class="card-body" id="alertsList"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span>New Paper Notifications (<span id="notifCount">0</span>)</span>
+          </div>
+          <div class="card-body" id="notificationsList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: Reviews & Installed Antigravity Skills -->
+  <section class="view" id="view-reviews">
+    <div class="full-pane">
+      <div class="pane-header">
+        <div>
+          <h2>Reviews, Reports &amp; Installed Research Skills</h2>
+          <span class="muted">Saved literature reviews in <code>library\reviews\</code> and all skills loaded in <code>.agents\skills\</code>.</span>
+        </div>
+        <button class="btn btn-sm" id="btnRefreshReviews">Refresh</button>
+      </div>
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-header">
+            <span>Saved Literature Reviews &amp; Notes</span>
+            <button class="btn btn-sm btn-primary" id="btnNewReview">+ New Draft</button>
+          </div>
+          <div class="card-body" id="reviewsList"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span>Installed Antigravity Skills (<span id="skillsCount">0</span>)</span>
+          </div>
+          <div class="card-body" id="skillsList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: Storage & Google Drive Sync Settings -->
+  <section class="view" id="view-settings">
+    <div class="settings-wrap">
+      <div class="settings-grid">
+        <div class="card">
+          <div class="card-header"><span>Storage Location (Local System or Google Drive / OneDrive)</span></div>
+          <div class="card-body">
+            <p class="muted" style="margin-top:0;">
+              Your PDFs, Markdown reading notes, reviews, and exports live in the library root below. To sync across devices via Google Drive or OneDrive, point this path to your desktop sync folder (a portable <code>library_index.json</code> is kept in sync automatically, while SQLite stays safely local in <code>D:\Antigravity\data\</code> to avoid cloud-sync corruption).
+            </p>
+            <div class="field">
+              <label>Current Library Root Path</label>
+              <input id="cfgLibraryRoot" type="text" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label>Storage Mode</label>
+                <select id="cfgStorageMode">
+                  <option value="local">Local Disk</option>
+                  <option value="drive">Cloud Drive Sync Folder</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Default Citation Style</label>
+                <select id="cfgCitationStyle">
+                  <option value="apa">APA 7th</option>
+                  <option value="ieee">IEEE</option>
+                  <option value="mla">MLA 9th</option>
+                  <option value="chicago">Chicago</option>
+                  <option value="harvard">Harvard</option>
+                </select>
+              </div>
+            </div>
+            <div class="field" style="display:flex; gap:18px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+              <label style="display:flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; color:var(--text);">
+                <input type="checkbox" id="cfgOfflineMode" style="width:auto;" /> <strong>Offline Mode</strong> (no automatic internet requests)
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; color:var(--text);">
+                <input type="checkbox" id="cfgAutoWatch" style="width:auto;" /> Auto-watch <code>inbox\</code> folder for new PDFs
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; color:var(--text);">
+                <input type="checkbox" id="cfgAutoFetch" style="width:auto;" /> Auto-fetch DOI metadata when online
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; color:var(--text);">
+                <input type="checkbox" id="cfgDesktopNotifs" style="width:auto;" /> Desktop toast alerts when checking domains
+              </label>
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label>Local Ollama URL (optional — 100% local LLM)</label>
+              <input id="cfgOllamaUrl" type="text" placeholder="http://127.0.0.1:11434" />
+            </div>
+            <div style="margin-top:12px;">
+              <button class="btn btn-primary" id="btnSaveSettings">Save Settings</button>
+              <span class="muted" id="pdfEngineInfo" style="margin-left:12px;"></span>
+            </div>
+
+            <div style="margin-top:20px;">
+              <div class="sidebar-header" style="padding-left:0;"><span>Detected Cloud Drive Folders on This PC</span></div>
+              <div id="detectedDrives"><span class="muted">Scanning...</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span>Bulk Import / Export</span></div>
+          <div class="card-body">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn" onclick="openBibImportModal()">Import BibTeX (.bib) / RIS (.ris)</button>
+              <button class="btn" onclick="exportFiltered('bibtex', true)">Export All BibTeX</button>
+              <button class="btn" onclick="exportFiltered('ris', true)">Export All RIS</button>
+              <button class="btn" onclick="exportFiltered('csv', true)">Export All CSV Matrix</button>
+              <button class="btn" onclick="window.open('/api/export/bibliography?style=' + (state.config?.default_citation_style || 'apa'))">Export Bibliography</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- MODAL: Add Paper (DOI / Manual) -->
+<div class="modal-backdrop" id="addModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span>Add Reference by DOI / arXiv / Manual</span>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('addModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Quick Lookup (DOI, arXiv ID, or Paper Title)</label>
+        <div style="display:flex; gap:6px;">
+          <input id="lookupInput" placeholder="e.g. 10.1038/s41586-021-03819-2 or 2303.08774" />
+          <button class="btn btn-accent" id="btnLookupMeta">Lookup</button>
+        </div>
+      </div>
+      <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+      <div class="field"><label>Title *</label><input id="addTitle" /></div>
+      <div class="field"><label>Authors (comma or semicolon separated)</label><input id="addAuthors" placeholder="Smith, John; Doe, Jane" /></div>
+      <div class="field-row-3">
+        <div class="field"><label>Year</label><input id="addYear" placeholder="2025" /></div>
+        <div class="field"><label>DOI</label><input id="addDoi" /></div>
+        <div class="field"><label>arXiv ID</label><input id="addArxiv" /></div>
+      </div>
+      <div class="field"><label>Journal / Conference Venue</label><input id="addVenue" /></div>
+      <div class="field"><label>Tags (comma separated)</label><input id="addTags" placeholder="llm, systematic-review" /></div>
+      <div class="field"><label>Abstract</label><textarea id="addAbstract"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('addModal')">Cancel</button>
+      <button class="btn btn-primary" id="btnSubmitAdd">Add to Library</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Import BibTeX / RIS -->
+<div class="modal-backdrop" id="bibModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span>Import BibTeX (.bib) or RIS (.ris)</span>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('bibModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Upload .bib / .ris File</label>
+        <input type="file" id="bibFileInput" accept=".bib,.ris,.txt" />
+      </div>
+      <div class="field">
+        <label>Or Paste Entries Directly</label>
+        <textarea id="bibTextArea" style="min-height:180px; font-family:monospace; font-size:12px;" placeholder="@article{key2025, title={...}, author={...}, year={2025}}"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('bibModal')">Cancel</button>
+      <button class="btn btn-primary" id="btnSubmitBib">Import References</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Built-in PDF Reader + Annotation Sidebar -->
+<div class="modal-backdrop" id="pdfModal">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <span id="pdfModalTitle">PDF Reader</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-sm" id="btnOpenPdfTab">Open in New Tab</button>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('pdfModal')">✕ Close</button>
+      </div>
+    </div>
+    <div class="modal-body" style="padding:0;">
+      <div class="pdf-split">
+        <iframe id="pdfFrame" src="about:blank"></iframe>
+        <div class="pdf-side">
+          <div style="font-weight:700; margin-bottom:8px;">Quick Highlight / Note</div>
+          <div class="field-row">
+            <div class="field"><label>Page</label><input id="pdfAnnPage" type="number" min="1" value="1" /></div>
+            <div class="field"><label>Type</label>
+              <select id="pdfAnnKind">
+                <option value="highlight">Highlight</option>
+                <option value="finding">Key Finding</option>
+                <option value="note">Sticky Note</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label>Quote / Passage</label><textarea id="pdfAnnQuote" placeholder="Paste text from PDF..."></textarea></div>
+          <div class="field"><label>Your Note / Comment</label><textarea id="pdfAnnNote" placeholder="Why does this matter?"></textarea></div>
+          <button class="btn btn-primary btn-sm" style="width:100%;" id="btnPdfAddAnn">Save Annotation</button>
+          <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+          <div style="font-weight:700; margin-bottom:8px;">Paper Notebook</div>
+          <div id="pdfAnnList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Review Editor -->
+<div class="modal-backdrop" id="reviewModal">
+  <div class="modal" style="max-width:760px;">
+    <div class="modal-header">
+      <span id="reviewModalHeader">Literature Review Draft</span>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('reviewModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label>Filename</label><input id="reviewFileName" placeholder="lit_review_topic.md" /></div>
+      <div class="field"><label>Content (Markdown)</label><textarea id="reviewFileContent" style="min-height:340px; font-family:ui-monospace,Consolas,monospace; font-size:12px;"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('reviewModal')">Cancel</button>
+      <button class="btn btn-primary" id="btnSaveReview">Save to library\reviews</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Add Domain Alert -->
+<div class="modal-backdrop" id="alertModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span>Watch a Research Domain or Journal</span>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('alertModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label>Domain / Topic Name *</label><input id="alName" placeholder="e.g. Retrieval-Augmented Generation" /></div>
+      <div class="field"><label>Keywords (comma separated) *</label><input id="alKeywords" placeholder="RAG, retrieval augmented generation, citation" /></div>
+      <div class="field-row">
+        <div class="field"><label>Journal / Venue Filter (optional)</label><input id="alVenue" placeholder="Nature, ACL, NeurIPS" /></div>
+        <div class="field"><label>Exclude Keywords (optional)</label><input id="alExclude" placeholder="survey, corrigendum" /></div>
+      </div>
+      <div class="field"><label>Sources (comma separated)</label><input id="alSources" value="arxiv,openalex,crossref" /></div>
+      <div class="field"><label>Custom Journal RSS / Atom URL (optional)</label><input id="alRss" placeholder="https://www.nature.com/nature.rss" /></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('alertModal')">Cancel</button>
+      <button class="btn btn-primary" id="btnSubmitAlert">Save Domain Alert</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Quick Command Palette (Ctrl+K) -->
+<div class="modal-backdrop" id="cmdModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span>Quick AI Command (Ctrl+K)</span>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('cmdModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input id="quickCmdInput" class="search-input" style="width:100%;" placeholder="Type a command: 'extract all unread', 'summarize <paper>', 'status', 'draft literature review'..." />
+      <p class="muted" style="margin:8px 0 0;">Executes offline in your local Citavex Copilot and opens the AI Copilot tab with the result.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('cmdModal')">Close</button>
+      <button class="btn btn-primary" id="btnRunQuickModal">Run Command</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toasts"></div>
+<script src="/app.js"></script>
+</body>
+</html>

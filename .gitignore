@@ -1,0 +1,28 @@
+# Python environment & cache
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Private user library & local database (never commit personal papers!)
+data/
+library/inbox/*
+library/pdfs/*
+library/notes/*
+library/exports/*
+library/reviews/*
+library/library_index.json
+!library/*/.gitkeep
+
+# External cloned git repositories (users can pull separately or use .agents/skills)
+skill-repos/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
